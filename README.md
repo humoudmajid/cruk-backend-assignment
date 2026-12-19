@@ -49,3 +49,8 @@ Do it manually, it's a one-time thing.
 *Can we implement this using AWS Lambda?*
 
 Absolutely! Show us your AWS skills.
+
+## Solution
+
+For implementation details, architecture, installation,
+testing and deployment instructions, see [SOLUTION.md](./SOLUTION.md).
