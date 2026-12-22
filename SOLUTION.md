@@ -1,131 +1,48 @@
 # Donation Notification Service
 
-## Overview
-
-A serverless donation notification service built with Node.js, TypeScript and AWS CDK.
-
-The service records donations, maintains a donation count for each user and publishes a special thank-you notification when a user makes their second or subsequent donation.
+A serverless API built with Node.js, TypeScript and AWS CDK. The service records donations and publishes a thank-you notification when a user makes their second or subsequent donation.
 
 ## Architecture
 
 ```text
-                 Client
-                   |
-                   v
-              API Gateway
-                   |
-                   v
-              AWS Lambda
-                   |
-            Donation Handler
-                   |
-            Donation Service
-              /          \
-             v            v
-        Repository    Notification Service
-             |            |
-             v            v
-         DynamoDB       AWS SNS
+Client → API Gateway → Lambda
+                          |
+                   Donation Service
+                     /          \
+                DynamoDB        SNS
 ```
 
-### AWS Services
-
-- **API Gateway:** Exposes REST API endpoints to clients.
-- **AWS Lambda:** Executes the application logic without requiring a dedicated server.
-- **DynamoDB:** Persists donation counts using the user ID as the partition key.
-- **SNS:** Publishes thank-you notifications.
-- **CloudWatch:** Provides access to Lambda execution logs after deployment.
-- **IAM:** Grants the Lambda function access to the required DynamoDB table and SNS topic.
-- **AWS CDK:** Defines and provisions infrastructure as code.
+The application separates HTTP handling, business logic, persistence and notification publishing. Infrastructure is managed using AWS CDK v2.
 
 ## Project Structure
 
 ```text
 src/
 ├── handlers/
-│   └── donation.handler.ts
 ├── repositories/
-│   ├── donation.repository.ts
-│   ├── in-memory-donation.repository.ts
-│   └── dynamodb-donation.repository.ts
 ├── services/
-│   ├── donation.service.ts
-│   ├── notification.service.ts
-│   └── sns-notification.service.ts
 └── index.ts
-
-lib/
-└── recruitment-nodejs-test-stack.ts
-
-test/
-├── donation.handler.test.ts
-├── donation.service.test.ts
-├── dynamodb-donation.repository.test.ts
-├── sns-notification.service.test.ts
-└── recruitment-nodejs-test.test.ts
+lib/     # CDK infrastructure
+test/    # Automated tests
 ```
 
-The application separates HTTP request handling, business logic, data persistence and notification delivery.
+## Getting Started
 
-## Prerequisites
-
-- Node.js 22 or 24
-- npm 10 or 11
-- AWS credentials and appropriate permissions if deploying
-
-The application was developed and tested locally using Node.js 24.14.0 and npm 11.9.0. The configured Lambda runtime is Node.js 22.
-
-## Installation
+Requirements: Node.js 22 or 24 and npm 10 or 11.
 
 ```bash
 npm ci
-```
-
-## Build
-
-```bash
 npm run build
-```
-
-TypeScript is compiled and checked for type errors.
-
-## Testing
-
-```bash
 npm test -- --runInBand
 ```
 
-The project contains 23 tests across five test suites.
-
-| Test suite | Tests |
-|---|---:|
-| Donation service | 5 |
-| API handler | 6 |
-| DynamoDB repository | 4 |
-| SNS notification service | 2 |
-| CDK infrastructure | 6 |
-| Total | 23 |
-
-Tests cover:
-
-- Donation counting and notification thresholds.
-- Isolation of donation counts between users.
-- Request validation and malformed JSON.
-- API error handling.
-- DynamoDB command construction.
-- SNS message construction.
-- AWS service failure propagation.
-- Infrastructure resource configuration.
-
-AWS SDK clients are mocked, allowing application tests to run without AWS credentials or live infrastructure.
-
-## API Documentation
+## API Endpoints
 
 ### POST /donations
 
-Records a donation for a user.
+Records a donation.
 
-Request body:
+Request:
 
 ```json
 {
@@ -133,7 +50,7 @@ Request body:
 }
 ```
 
-Example response — HTTP 201:
+Response — HTTP 201:
 
 ```json
 {
@@ -142,204 +59,92 @@ Example response — HTTP 201:
 }
 ```
 
-When the donation count reaches two or more, the service publishes a thank-you notification to SNS.
+A thank-you notification is published when the count is two or greater.
 
 ### GET /donations/{userId}
 
-Retrieves the current donation count for a user.
+Returns the current donation count with HTTP 200. Users without recorded donations receive a count of zero.
 
-Example:
+### Error Handling
 
-```text
-GET /donations/user-1
-```
-
-Response — HTTP 200:
-
-```json
-{
-  "userId": "user-1",
-  "donationCount": 2
-}
-```
-
-Users without recorded donations receive a count of zero.
-
-### Error Responses
-
-| Status code | Description |
-|---|---|
-| 400 | Missing or invalid user ID, or malformed JSON |
-| 405 | Unsupported HTTP method received by the handler |
-| 500 | Unexpected internal service failure |
+- 400 — Invalid user ID or malformed JSON.
+- 405 — Unsupported HTTP method received by the handler.
+- 500 — Unexpected internal failure.
 
 Unexpected errors are recorded using structured JSON logging.
 
+## Testing
+
+All 23 automated tests pass across five suites:
+
+| Suite | Tests |
+|---|---:|
+| Donation service | 5 |
+| API handler | 6 |
+| DynamoDB repository | 4 |
+| SNS notification service | 2 |
+| CDK infrastructure | 6 |
+
+AWS SDK clients are mocked, allowing tests to run without live infrastructure.
+
 ## Deployment
 
-The infrastructure is defined using AWS CDK v2.
-
-### Synthesise Infrastructure
+Configure AWS credentials and the target region before running:
 
 ```bash
 npm run cdk -- synth
-```
-
-This generates the CloudFormation template and bundles the Lambda application using esbuild.
-
-### Bootstrap AWS Environment
-
-With AWS credentials and the target region configured:
-
-```bash
 npm run cdk -- bootstrap
-```
-
-Bootstrapping is required for AWS environments that have not previously been bootstrapped for CDK.
-
-### Deploy
-
-```bash
 npm run cdk -- deploy
 ```
 
+Bootstrapping is only required for environments not previously prepared for CDK.
+
 The deployment outputs the API Gateway URL.
-
-### Example API Requests
-
-Replace the placeholder with the deployed API URL, without a trailing slash.
 
 ```bash
 API_URL="YOUR_DEPLOYED_API_URL"
-```
 
-Record a donation:
-
-```bash
 curl -X POST "$API_URL/donations" \
   -H "Content-Type: application/json" \
   -d '{"userId":"user-1"}'
-```
 
-Retrieve the donation count:
-
-```bash
 curl "$API_URL/donations/user-1"
 ```
 
-### Remove Infrastructure
+Remove infrastructure using:
 
 ```bash
 npm run cdk -- destroy
 ```
 
-The DynamoDB table uses a RETAIN removal policy to prevent accidental data loss. It must be removed separately if no longer required.
-
-Deploying resources may incur AWS charges.
+The DynamoDB table is retained to prevent accidental data loss. AWS resources may incur charges.
 
 ## Design Decisions
 
-### Serverless Architecture
-
-Lambda, API Gateway and DynamoDB reduce infrastructure management overhead and provide a scalable foundation for a relatively small service.
-
-### Atomic Donation Increments
-
-DynamoDB's atomic ADD operation increments the donation count without requiring a separate read-modify-write operation.
-
-This prevents lost updates when multiple donation requests for the same user are processed concurrently.
-
-The updated count is returned directly by DynamoDB.
-
-### Strongly Consistent Reads
-
-The repository uses strongly consistent reads when retrieving donation counts to reduce the risk of returning stale information following a successful write.
-
-### Dependency Injection
-
-The donation service receives repository and notification service implementations through its constructor.
-
-This allows business logic to remain independent of specific AWS services and simplifies unit testing.
-
-### Repository Pattern
-
-The repository interface separates persistence logic from business logic.
-
-Both in-memory and DynamoDB implementations are provided.
-
-### Structured Logging
-
-Unexpected errors are logged as JSON, making them easier to search and analyse through logging systems such as CloudWatch.
-
-### Environment Variables
-
-The Lambda function receives the DynamoDB table name and SNS topic ARN through environment variables configured by CDK.
-
-AWS clients are initialised outside the request handler to allow reuse across warm Lambda invocations.
+- **Serverless:** Reduces infrastructure management and supports variable demand.
+- **DynamoDB:** Atomic increments prevent lost updates during concurrent requests. Strongly consistent reads provide current donation counts.
+- **Dependency injection:** Keeps business logic independent of AWS implementations and simplifies testing.
+- **SNS:** Separates notification publishing from delivery.
+- **Configuration:** Environment variables provide resource identifiers, while AWS clients are reused across warm Lambda invocations.
 
 ## Assumptions
 
-- Every valid POST request represents a new donation.
-- A thank-you notification is published for the second donation and every subsequent donation.
-- Only donation counts are required; individual donation amounts and transaction histories are outside the scope.
-- Authentication and authorisation are excluded in accordance with the assignment requirements.
-- Notification delivery is represented by publishing a message to SNS.
+- Every valid POST represents a new donation.
+- Notifications are published for the second and every subsequent donation.
+- Individual donation amounts and transaction histories are outside scope.
+- Authentication and authorisation are not required for this assignment.
 
 ## Limitations and Future Improvements
 
-### Idempotency
-
-Repeated POST requests currently increment the donation count again.
-
-A production implementation should introduce unique donation identifiers and idempotency checks to prevent duplicate processing.
-
-### Notification Reliability
-
-The donation count is updated before the SNS notification is published.
-
-If SNS publishing fails, the donation count remains persisted. Retrying the original request could therefore result in an additional increment.
-
-A transactional outbox or DynamoDB Streams-based approach could improve reliability by separating donation recording from notification processing.
-
-### Notification Delivery
-
-The infrastructure creates an SNS topic but does not configure a subscriber.
-
-An appropriate subscriber or notification delivery service would be required to deliver messages to individual donors.
-
-### Security
-
-Authentication, authorisation, rate limiting and appropriate access controls should be considered before exposing the service publicly in production.
-
-Browser-based cross-origin clients would also require an appropriate CORS configuration.
-
-### Integration Testing
-
-The application has been compiled, tested locally and successfully synthesised using AWS CDK.
-
-It has not been deployed to AWS. Live integration testing would be required to verify end-to-end behaviour, IAM permissions and notification delivery.
-
-### Monitoring
-
-Production improvements could include CloudWatch alarms, operational metrics, distributed tracing and request correlation identifiers.
+- **Idempotency:** Introduce unique donation IDs to prevent duplicate processing.
+- **Reliability:** Use a transactional outbox or DynamoDB Streams to address partial failures between database updates and SNS publishing.
+- **Delivery:** Configure an SNS subscriber to deliver notifications to donors.
+- **Security:** Introduce authentication, authorisation, rate limiting and appropriate CORS configuration.
+- **Monitoring:** Add operational metrics and CloudWatch alarms.
+- **Integration testing:** The application has been built, tested and synthesised locally but has not been deployed to AWS.
 
 ## Dependency Management
 
-The original starter project contained a TypeScript and ts-jest compatibility issue. TypeScript was pinned to a compatible version, and the infrastructure was migrated to AWS CDK v2.
+The starter project's TypeScript compatibility issue was resolved, and the infrastructure was migrated to CDK v2.
 
-Compatible security updates were applied using npm audit fix.
-
-At the time of development:
-
-- Production dependency audit: zero reported vulnerabilities.
-- Full dependency audit: 18 moderate vulnerabilities associated with development dependencies.
-
-The remaining findings relate to Jest's transitive dependencies. The suggested forced dependency change was not applied to avoid introducing unnecessary compatibility risks.
-
-All 23 tests passed following the dependency updates.
-
-## Development Approach
-
-The implementation was developed incrementally, beginning with dependency compatibility, followed by business logic, API handling, AWS integrations, infrastructure and testing.
-
-The Git commit history documents these individual development milestones.
+The final production dependency audit reported zero vulnerabilities. Eighteen moderate development dependency vulnerabilities remain; forced updates were avoided due to compatibility risks.
